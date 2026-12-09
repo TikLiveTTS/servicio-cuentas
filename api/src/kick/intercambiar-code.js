@@ -43,10 +43,6 @@ async function intercambiarCodeKick({ code, codeVerifier, redirectUri }) {
     throw e;
   }
 
-  // Forma exacta de la respuesta de /public/v1/users sin confirmar del todo
-  // (API nueva, poco documentada) — se cubren las formas mas probables
-  // ({data:[...]}, {data:{...}}, objeto plano). Verificar con la primera
-  // vinculacion real.
   let perfil;
   try {
     const res = await fetch('https://api.kick.com/public/v1/users', {
@@ -62,9 +58,30 @@ async function intercambiarCodeKick({ code, codeVerifier, redirectUri }) {
     throw e;
   }
 
+  // /public/v1/users solo trae `name` (display name), que puede no coincidir
+  // con el slug real del canal (kick.com/<slug>) -- el chat (connect-kick.js)
+  // necesita el slug exacto, asi que lo resolvemos aparte por /public/v1/channels,
+  // que lo devuelve a partir del broadcaster_user_id. Requiere scope channel:read.
+  let slug;
+  try {
+    const res = await fetch(`https://api.kick.com/public/v1/channels?broadcaster_user_id=${encodeURIComponent(perfil.user_id)}`, {
+      headers: { Authorization: `Bearer ${tokens.access_token}` },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) throw new Error(`Kick channels ${res.status}: ${await res.text()}`);
+    const body = await res.json();
+    const canal = Array.isArray(body.data) ? body.data[0] : body.data || body;
+    if (!canal || !canal.slug) throw new Error('respuesta sin slug');
+    slug = canal.slug;
+  } catch (err) {
+    const e = new Error(`No se pudo obtener el canal de Kick: ${err.message}`);
+    e.code = 'kick_token_invalido';
+    throw e;
+  }
+
   return {
     userId: String(perfil.user_id),
-    username: perfil.name,
+    username: slug,
     accessToken: tokens.access_token,
     refreshToken: tokens.refresh_token,
     expiresIn: tokens.expires_in,
