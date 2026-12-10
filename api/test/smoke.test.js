@@ -17,7 +17,7 @@ test('config carga con env minimo', () => {
 });
 
 test('todas las rutas exportan un router de express', () => {
-  for (const r of ['health', 'register', 'login', 'auth-google', 'logout', 'session', 'entitlements', 'account', 'avatar-banner', 'plataformas', 'chat', 'checkout', 'webhook-polar', 'webhook-twitch', 'webhook-kick']) {
+  for (const r of ['health', 'register', 'login', 'auth-google', 'logout', 'session', 'entitlements', 'account', 'avatar-banner', 'plataformas', 'chat', 'checkout', 'webhook-polar', 'webhook-twitch', 'webhook-kick', 'temporada-wallet', 'temporada-misiones']) {
     const router = require(`../src/routes/${r}`);
     assert.equal(typeof router, 'function', `${r} deberia exportar un router`);
   }

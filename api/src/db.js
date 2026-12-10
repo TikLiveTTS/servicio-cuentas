@@ -34,4 +34,23 @@ async function waitForDb(attempts = 30, delayMs = 2000) {
   }
 }
 
-module.exports = { pool, query, waitForDb };
+// Corre `fn(client)` dentro de BEGIN/COMMIT, con ROLLBACK automatico si tira.
+// Primer uso: wallet (temporada/wallet/*.js) -- acreditar/descontar coins
+// necesitan que el INSERT en wallet_movements y el UPDATE de wallets.balance
+// queden atomicos, nunca uno sin el otro.
+async function transaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const resultado = await fn(client);
+    await client.query('COMMIT');
+    return resultado;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {}); // si el ROLLBACK tambien falla, prevalece el error original
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = { pool, query, waitForDb, transaction };
