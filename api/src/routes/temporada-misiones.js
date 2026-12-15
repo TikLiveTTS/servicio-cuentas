@@ -18,7 +18,7 @@ const router = express.Router();
 const limitarProgreso = makeRateLimit({ max: 30, windowMs: 60 * 1000, keyFn: (req) => req.userId });
 // Id de skin: texto corto sin caracteres raros (la lista real de skins vive en la app).
 // ponytail: sin lista blanca; 3 ids inventados completan M06. Agregarla si importa.
-const VALOR_DISTINTO_VALIDO = /^[\w.-]{1,60}$/;
+const VALOR_DISTINTO_VALIDO = /^[\w.:-]{1,60}$/; // ':' por las skins `epik:<id>`
 
 router.get('/temporada/:seasonId/misiones', requireAuth, wrap(async (req, res) => {
   const misiones = await listarMisiones(req.userId, req.params.seasonId);

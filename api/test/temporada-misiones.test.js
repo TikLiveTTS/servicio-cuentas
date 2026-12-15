@@ -102,6 +102,7 @@ test('reclamar de nuevo la misma mision: no duplica el credito', { skip: saltar 
 });
 
 test('reclamos concurrentes de la misma mision: solo se acredita una vez', { skip: saltar }, async () => {
+  await registrarProgreso({ userId, seasonId: SEASON, objetivoTipo: 'stream_seconds', delta: 1, sinTopes: true }); // latido: hay directo
   await registrarProgreso({ userId, seasonId: SEASON, objetivoTipo: 'canciones_chat', delta: 1 }); // M09 ya completa de un test anterior
   const antes = await consultarSaldo(userId, SEASON);
   const [a, b] = await Promise.all([
@@ -130,6 +131,18 @@ test('M06 (overlays distintos): repetir el MISMO valor no suma, 3 valores distin
   r = await registrarValorDistinto({ userId, seasonId: SEASON, objetivoTipo: 'overlays_distintos', valor: 'otro-mas' });
   assert.equal(r[0].progreso, 3); // clampeado, nunca pasa el objetivo
   assert.equal(r[0].completadaAhora, false); // ya estaba completada
+});
+
+test('tts_leidos y canciones_chat sin directo en curso (sin latido reciente) se rechazan', { skip: saltar }, async () => {
+  const { rows } = await db.query(`INSERT INTO users (email, password_hash, nombre) VALUES ($1, 'x', 'Sin directo') RETURNING id`, [`sin-directo-${crypto.randomUUID()}@test.local`]);
+  const sinDirecto = rows[0].id;
+  await assert.rejects(registrarProgreso({ userId: sinDirecto, seasonId: SEASON, objetivoTipo: 'tts_leidos', delta: 20 }), { motivo: 'sin_directo_en_curso' });
+  await registrarProgreso({ userId: sinDirecto, seasonId: SEASON, objetivoTipo: 'stream_seconds', delta: 1 }); // primer latido
+  const r = await registrarProgreso({ userId: sinDirecto, seasonId: SEASON, objetivoTipo: 'tts_leidos', delta: 20 });
+  assert.equal(r[0].progreso, 20);
+  await db.query(`UPDATE stream_heartbeat SET last_tick = now() - interval '4 minutes' WHERE user_id = $1`, [sinDirecto]);
+  await assert.rejects(registrarProgreso({ userId: sinDirecto, seasonId: SEASON, objetivoTipo: 'canciones_chat', delta: 1 }), { motivo: 'sin_directo_en_curso' });
+  await db.query('DELETE FROM users WHERE id = $1', [sinDirecto]);
 });
 
 test('teardown: borra el usuario de prueba', { skip: saltar }, async () => {

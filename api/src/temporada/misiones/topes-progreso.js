@@ -15,6 +15,17 @@ const TOPE_POR_LLAMADA = {
   tts_leidos: 20,
 };
 const HOLGURA_SEGUNDOS = 10; // jitter de red/timer entre dos ticks
+// Eventos de a +1 que solo ocurren con un directo en curso: exigen un latido de stream_seconds (1/min) reciente.
+const TIPOS_CON_DIRECTO = new Set(['tts_leidos', 'canciones_chat']);
+const VENTANA_DIRECTO_SEGUNDOS = 180;
+
+async function exigirDirectoEnCurso(client, userId, seasonId) {
+  const { rows } = await client.query(
+    `SELECT EXTRACT(EPOCH FROM clock_timestamp() - last_tick) AS segundos FROM stream_heartbeat WHERE user_id = $1 AND season_id = $2`,
+    [userId, seasonId]
+  );
+  if (!rows[0] || Number(rows[0].segundos) > VENTANA_DIRECTO_SEGUNDOS) throw new ProgresoInvalidoError('sin_directo_en_curso');
+}
 
 // Valida un reporte de progreso dentro de la transaccion de registrarProgreso.
 // stream_seconds ademas no puede avanzar mas rapido que el reloj: delta <=
@@ -28,6 +39,7 @@ async function validarProgreso(client, { userId, seasonId, objetivoTipo, delta }
   const tope = TOPE_POR_LLAMADA[objetivoTipo];
   if (!tope) throw new ProgresoInvalidoError('tipo_desconocido', objetivoTipo);
   if (delta > tope) throw new ProgresoInvalidoError('delta_excede_tope', `${delta} > ${tope}`);
+  if (TIPOS_CON_DIRECTO.has(objetivoTipo)) return exigirDirectoEnCurso(client, userId, seasonId);
   if (objetivoTipo !== 'stream_seconds') return;
 
   await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`progreso:${userId}:${seasonId}:${objetivoTipo}`]);
@@ -44,4 +56,4 @@ async function validarProgreso(client, { userId, seasonId, objetivoTipo, delta }
   }
 }
 
-module.exports = { validarProgreso, TOPE_POR_LLAMADA };
+module.exports = { validarProgreso, TOPE_POR_LLAMADA, VENTANA_DIRECTO_SEGUNDOS };

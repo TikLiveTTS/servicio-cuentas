@@ -3,6 +3,13 @@
 const { transaction } = require('../../db');
 const { validarProgreso } = require('./topes-progreso');
 
+// Latido de directo (ver 023_winter_stream_heartbeat.sql): lo exigen tts_leidos y canciones_chat.
+const marcarDirectoEnCurso = (client, userId, seasonId) => client.query(
+  `INSERT INTO stream_heartbeat (user_id, season_id) VALUES ($1, $2)
+   ON CONFLICT (user_id, season_id) DO UPDATE SET last_tick = now()`,
+  [userId, seasonId]
+);
+
 /**
  * Suma `delta` al progreso de TODAS las misiones de `seasonId` cuyo
  * `objetivo_tipo` sea `objetivoTipo` (M04 y M05 comparten 'stream_seconds':
@@ -24,6 +31,7 @@ async function registrarProgreso({ userId, seasonId, objetivoTipo, delta, sinTop
 
   return transaction(async (client) => {
     if (!sinTopes) await validarProgreso(client, { userId, seasonId, objetivoTipo, delta });
+    if (objetivoTipo === 'stream_seconds') await marcarDirectoEnCurso(client, userId, seasonId);
     const { rows: misiones } = await client.query(
       `SELECT id, objetivo_valor FROM missions WHERE season_id = $1 AND objetivo_tipo = $2`,
       [seasonId, objetivoTipo]
