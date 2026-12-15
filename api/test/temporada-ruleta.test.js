@@ -312,3 +312,55 @@ test('si la suscripcion pagada se renueva, el premio Pro que esperaba se corre c
   assert.ok(Math.abs((despues.desde - Date.now()) / 86400000 - 40) < 0.1, 'empieza al terminar el nuevo periodo');
   assert.equal(despues.hasta - despues.desde, antes.hasta - antes.desde, 'conserva su duracion');
 });
+
+// --- Compra de Coins por Polar (pago unico) ---
+function orden(userId, extra = {}) {
+  return {
+    id: `ord_${clave()}`, billing_reason: 'purchase', product_id: 'prod-coins-850', total_amount: 300, currency: 'usd',
+    customer: { external_id: userId }, metadata: { season_id: SEASON, user_id: userId }, ...extra,
+  };
+}
+
+test('order.paid acredita el paquete una sola vez; order.refunded lo revoca una sola vez', { skip: saltar }, async () => {
+  process.env.POLAR_PRODUCT_ID_COINS_850 = 'prod-coins-850';
+  const config = require('../src/config');
+  config.polarProductIdCoins850 = 'prod-coins-850';
+  const { procesarOrdenPagada, procesarOrdenReembolsada } = require('../src/temporada/pagos/procesar-orden');
+  const u = await nuevoUsuario(0);
+  const o = orden(u);
+  assert.equal((await procesarOrdenPagada(o)).estado, 'acreditada');
+  assert.equal((await procesarOrdenPagada(o)).estado, 'duplicada');
+  assert.equal(await consultarSaldo(u, SEASON), 850);
+
+  await spin(u, siempre(ROLL.coin_drop)); // gasta 200 (la primera es gratis) -> 850 + 50 de premio
+  assert.deepEqual([(await procesarOrdenReembolsada(o)).estado, (await procesarOrdenReembolsada(o)).estado], ['revocada', 'duplicada']);
+  assert.equal(await consultarSaldo(u, SEASON), 50, 'quito las 850; queda el premio de la tirada');
+});
+
+test('order.paid no acredita con importe, moneda, producto o motivo equivocados', { skip: saltar }, async () => {
+  const config = require('../src/config');
+  config.polarProductIdCoins850 = 'prod-coins-850';
+  const { procesarOrdenPagada } = require('../src/temporada/pagos/procesar-orden');
+  const u = await nuevoUsuario(0);
+  const casos = [
+    [{ total_amount: 100 }, 'importe_no_coincide'],
+    [{ currency: 'eur' }, 'importe_no_coincide'],
+    [{ product_id: 'otro' }, 'producto_desconocido'],
+    [{ billing_reason: 'subscription_cycle' }, 'no_es_compra'],
+    [{ metadata: { user_id: u } }, 'sin_usuario_o_temporada'],
+    [{ customer: { external_id: crypto.randomUUID() } }, 'usuario_o_temporada_inexistente'],
+  ];
+  for (const [cambio, motivo] of casos) assert.equal((await procesarOrdenPagada(orden(u, cambio))).motivo, motivo);
+  assert.equal(await consultarSaldo(u, SEASON), 0);
+});
+
+test('el reembolso nunca deja la wallet en negativo: quita como mucho el saldo actual', { skip: saltar }, async () => {
+  const config = require('../src/config');
+  config.polarProductIdCoins850 = 'prod-coins-850';
+  const { procesarOrdenPagada, procesarOrdenReembolsada } = require('../src/temporada/pagos/procesar-orden');
+  const u = await nuevoUsuario(0);
+  const o = orden(u);
+  await procesarOrdenPagada(o);
+  await db.query(`UPDATE wallets SET balance = 100 WHERE user_id = $1`, [u]); // simula coins ya gastadas
+  assert.deepEqual(await procesarOrdenReembolsada(o), { estado: 'revocada', revocadas: 100 });
+});

@@ -9,6 +9,7 @@ const { buscarUsuarioPorId } = require('../queries/buscar-usuario-por-id');
 const { camposSuscripcion } = require('../polar/campos-suscripcion');
 const { enviarEmail } = require('../email/enviar-email');
 const { plantillaBienvenida } = require('../email/plantilla-bienvenida');
+const { procesarOrdenPagada, procesarOrdenReembolsada } = require('../temporada/pagos/procesar-orden');
 
 const router = express.Router();
 
@@ -50,6 +51,15 @@ router.post('/webhooks/polar', express.raw({ type: '*/*' }), async (req, res) =>
   }
 
   try {
+    // Pago unico de un paquete de Coins (Winter Season). Una suscripcion tambien genera order.*: se ignora por producto.
+    // Va ANTES de marcar el evento: procesar es idempotente por orden, asi un fallo no deja el reintento de Polar como "duplicado".
+    if (evento.type === 'order.paid' || evento.type === 'order.refunded') {
+      const proceso = evento.type === 'order.paid' ? procesarOrdenPagada : procesarOrdenReembolsada;
+      const r = await proceso(evento.data);
+      console.log(`[webhook-polar] ${evento.type} orden=${evento.data.id} -> ${r.estado}${r.motivo ? ` (${r.motivo})` : ''}`);
+      return res.json({ received: true });
+    }
+
     // El id de dedup vive en el header webhook-id (spec Standard Webhooks),
     // no en el body -> evento.id/evento.event_id daban undefined.
     const nuevo = await marcarEventoWebhook(req.headers['webhook-id'], evento.type);

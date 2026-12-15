@@ -6,7 +6,7 @@
 
 const { polarFetch } = require('./cliente');
 
-async function crearCheckout({ productId, customerEmail, externalCustomerId, successUrl }) {
+async function crearCheckout({ productId, customerEmail, externalCustomerId, successUrl, metadata = {} }) {
   const checkout = await polarFetch('/checkouts', {
     method: 'POST',
     body: {
@@ -14,7 +14,7 @@ async function crearCheckout({ productId, customerEmail, externalCustomerId, suc
       customer_email: customerEmail,
       external_customer_id: externalCustomerId,
       success_url: successUrl,
-      metadata: { user_id: externalCustomerId },
+      metadata: { ...metadata, user_id: externalCustomerId },
     },
   });
   return { url: checkout.url, id: checkout.id };

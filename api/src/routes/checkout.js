@@ -48,11 +48,12 @@ router.post('/checkout', requireAuth, wrap(async (req, res) => {
 // propia de la app -electron-shell/window.js-, que detecta esta URL y la
 // cierra sola en 1.5s).
 router.get('/checkout/ok', (req, res) => {
+  const coins = req.query.tipo === 'coins';
   res.type('html').send(`<!doctype html><meta charset=utf-8>
 <title>Pago recibido</title>
 <style>body{font:16px system-ui;margin:15vh auto;max-width:28rem;text-align:center;color:#222}</style>
 <h1>&#10003; Pago recibido</h1>
-<p>Tu plan ya se activo. Esta ventana se cierra sola.</p>`);
+<p>${coins ? 'Tus monedas llegan a tu cuenta en unos segundos. Esta ventana se cierra sola.' : 'Tu plan ya se activo. Esta ventana se cierra sola.'}</p>`);
 });
 
 module.exports = router;

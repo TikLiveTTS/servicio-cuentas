@@ -42,6 +42,11 @@ const config = {
   // Solo desarrollo: acredita los paquetes del Coin Bank sin cobrar. NUNCA en produccion (ver temporada/pagos/).
   coinsSimulados: process.env.COINS_SIMULADOS === '1',
   polarBaseUrl: opt('POLAR_BASE_URL', 'https://api.polar.sh/v1'),
+  // Paquetes de Coins (pago unico): sin el id del producto, ese paquete no se puede comprar (501).
+  polarProductIdCoins850: opt('POLAR_PRODUCT_ID_COINS_850', ''),
+  polarProductIdCoins1250: opt('POLAR_PRODUCT_ID_COINS_1250', ''),
+  polarProductIdCoins1550: opt('POLAR_PRODUCT_ID_COINS_1550', ''),
+  polarProductIdCoins1950: opt('POLAR_PRODUCT_ID_COINS_1950', ''),
   polarProductIdProAnual: opt('POLAR_PRODUCT_ID_PRO_ANUAL', ''),
   polarProductIdSinPromos: opt('POLAR_PRODUCT_ID_SIN_PROMOS', ''),
   polarProductIdProMensual: opt('POLAR_PRODUCT_ID_PRO_MENSUAL', ''),

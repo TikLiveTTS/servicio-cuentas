@@ -86,6 +86,7 @@ app.use('/api', temporadaMisionesRoutes);
 app.use('/api', temporadaRuletaRoutes);
 app.use('/api', temporadaMysteryRoutes);
 app.use('/api', temporadaTiendaRoutes);
+app.use('/api', require('./routes/temporada-coins'));
 if (config.coinsSimulados) app.use('/api', require('./routes/temporada-coins-simulado'));
 
 // 404 JSON.
