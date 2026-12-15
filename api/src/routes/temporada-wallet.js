@@ -18,7 +18,8 @@ router.get('/temporada/:seasonId/wallet', requireAuth, wrap(async (req, res) => 
   res.json({ seasonId: req.params.seasonId, balance });
 }));
 
-router.get('/temporada/:seasonId/wallet/movimientos', requireAuth, wrap(async (req, res) => {
+// `history` = alias de `wallet/movimientos` (nombre del contrato de Fran).
+router.get(['/temporada/:seasonId/wallet/movimientos', '/temporada/:seasonId/history'], requireAuth, wrap(async (req, res) => {
   const movimientos = await consultarMovimientos(req.userId, req.params.seasonId, {
     limite: req.query.limite,
     antesDe: req.query.antesDe,

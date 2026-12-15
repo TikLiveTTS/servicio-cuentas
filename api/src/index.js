@@ -32,6 +32,9 @@ const webhookKickRoutes = require('./routes/webhook-kick');
 const twitchEnVivoRoutes = require('./routes/twitch-en-vivo');
 const temporadaWalletRoutes = require('./routes/temporada-wallet');
 const temporadaMisionesRoutes = require('./routes/temporada-misiones');
+const temporadaRuletaRoutes = require('./routes/temporada-ruleta');
+const temporadaMysteryRoutes = require('./routes/temporada-mystery');
+const temporadaTiendaRoutes = require('./routes/temporada-tienda');
 
 const app = express();
 app.set('trust proxy', config.trustProxy);
@@ -80,6 +83,9 @@ app.use('/api', chatRoutes);
 app.use('/api', twitchEnVivoRoutes);
 app.use('/api', temporadaWalletRoutes);
 app.use('/api', temporadaMisionesRoutes);
+app.use('/api', temporadaRuletaRoutes);
+app.use('/api', temporadaMysteryRoutes);
+app.use('/api', temporadaTiendaRoutes);
 
 // 404 JSON.
 app.use((req, res) => res.status(404).json({ error: 'No encontrado', errorKey: 'errors.notFound' }));

@@ -3,6 +3,7 @@
 const { query } = require('../db');
 const { suscripcionActiva } = require('./suscripcion-activa');
 const { urlImagen } = require('../cloudinary/url-imagen');
+const { beneficiosVigentes } = require('../temporada/entitlements/beneficios-vigentes');
 
 // Estado completo de la cuenta para /api/session y /api/entitlements.
 //
@@ -22,12 +23,18 @@ async function estadoCuenta(userId) {
   if (!user) return null;
 
   const sub = await suscripcionActiva(userId);
-  const plan = sub ? sub.plan_id : 'free';
+  // Beneficios ganados en la temporada (ruleta / mystery): Pro de temporada
+  // pisa el plan pagado; Sin Ads agrega 'sin-promos' a lo que ya tenga.
+  const beneficios = await beneficiosVigentes(userId);
+  const plan = beneficios.has('pro') ? 'pro' : (sub ? sub.plan_id : 'free');
 
   const { rows: eRows } = await query(
     `SELECT feature_id FROM entitlements WHERE plan_id = $1`,
     [plan]
   );
+
+  const entitlements = eRows.map((r) => r.feature_id);
+  if (beneficios.has('sin_ads') && !entitlements.includes('sin-promos')) entitlements.push('sin-promos');
 
   return {
     user: {
@@ -40,7 +47,7 @@ async function estadoCuenta(userId) {
       rolCanal: user.rol_canal,
     },
     plan,
-    entitlements: eRows.map((r) => r.feature_id),
+    entitlements,
     subscription: sub
       ? {
           status: sub.status,

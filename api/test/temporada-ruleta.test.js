@@ -1,0 +1,217 @@
+'use strict';
+
+// Integracion REAL contra Postgres: ruleta, mystery, inventario, beneficios y
+// tienda. El azar se inyecta (`azar`) solo para fijar premios; el sorteo real
+// usa crypto.randomInt. Se salta sin POSTGRES_URL.
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
+
+const saltar = !process.env.POSTGRES_URL;
+let db, migrate, girar, abrirBola, comprarProducto, acreditarCoins, consultarSaldo, estadoCuenta;
+let validarConfig, ConfigInvalidaError, elegirPorPeso, azarSeguro, sumaPesos, cargarConfig, SaldoInsuficienteError, ProductoYaPoseidoError;
+if (!saltar) {
+  db = require('../src/db');
+  migrate = require('../db/migrate').migrate;
+  ({ girar } = require('../src/temporada/ruleta/girar'));
+  ({ abrirBola } = require('../src/temporada/mystery/abrir-bola'));
+  ({ comprarProducto } = require('../src/temporada/tienda/comprar-producto'));
+  ({ acreditarCoins } = require('../src/temporada/wallet/acreditar-coins'));
+  ({ consultarSaldo } = require('../src/temporada/wallet/consultar-saldo'));
+  ({ estadoCuenta } = require('../src/queries/estado-cuenta'));
+  ({ validarConfig } = require('../src/temporada/ruleta/validar-config'));
+  ({ ConfigInvalidaError } = require('../src/temporada/ruleta/errores'));
+  ({ elegirPorPeso, azarSeguro, sumaPesos } = require('../src/temporada/ruleta/sortear-ponderado'));
+  ({ cargarConfig } = require('../src/temporada/ruleta/cargar-config'));
+  ({ SaldoInsuficienteError } = require('../src/temporada/wallet/errores'));
+  ({ ProductoYaPoseidoError } = require('../src/temporada/tienda/errores'));
+}
+
+const SEASON = 'winter-2026';
+const clave = () => crypto.randomUUID();
+// Azar fijo: la ruleta (suma 10000) cae en `roll`; los demas sorteos (bola, variante) en 1.
+const siempre = (roll) => (max) => (max === 10000 ? roll : 1);
+// Rolls de la config v1: coin_drop 1-1931, coin_boost -3476, jackpot -4249, mystery -9749, pro_monthly -9999, pro_yearly 10000.
+const ROLL = { coin_drop: 1, mystery: 5000, pro_monthly: 9800, pro_yearly: 10000 };
+
+async function nuevoUsuario(coins = 0) {
+  const s = crypto.randomUUID();
+  const { rows } = await db.query(
+    `INSERT INTO users (email, password_hash, nombre) VALUES ($1, 'x', $2) RETURNING id`,
+    [`ruleta-${s}@test.local`, `Ruleta Test ${s}`]
+  );
+  const userId = rows[0].id;
+  if (coins) await acreditarCoins({ userId, seasonId: SEASON, cantidad: coins, origin: 'test', idempotencyKey: `seed-${s}` });
+  return userId;
+}
+const spin = (userId, azar, key = clave()) => girar({ userId, seasonId: SEASON, idempotencyKey: key, azar });
+const contar = async (tabla, userId) => (await db.query(`SELECT count(*)::int AS n FROM ${tabla} WHERE user_id = $1`, [userId])).rows[0].n;
+
+test('setup', { skip: saltar }, async () => { await migrate(); });
+
+test('la config sembrada es valida y los pesos suman 10000', { skip: saltar }, async () => {
+  const { version, config } = await cargarConfig(db, SEASON);
+  assert.equal(version, 1);
+  assert.equal(sumaPesos(config.rewards), 10000);
+});
+
+test('validarConfig rechaza pesos que no suman 10000 y variantes sin items', { skip: saltar }, async () => {
+  const { config } = await cargarConfig(db, SEASON);
+  const roto = structuredClone(config); roto.rewards[0].weight += 1;
+  assert.throws(() => validarConfig(roto), ConfigInvalidaError);
+  const sinItems = structuredClone(config); sinItems.mystery_ball.items.meme.pop();
+  assert.throws(() => validarConfig(sinItems), ConfigInvalidaError);
+});
+
+test('elegirPorPeso respeta los rangos inclusivos del doc', { skip: saltar }, async () => {
+  const { config } = await cargarConfig(db, SEASON);
+  const id = (roll) => elegirPorPeso(config.rewards, roll).id;
+  assert.deepEqual(
+    [1, 1931, 1932, 3476, 3477, 4249, 4250, 9749, 9750, 9999, 10000].map(id),
+    ['coin_drop', 'coin_drop', 'coin_boost', 'coin_boost', 'coin_jackpot', 'coin_jackpot', 'mystery_ball', 'mystery_ball', 'pro_monthly', 'pro_monthly', 'pro_yearly']
+  );
+});
+
+test('100k tiradas con el CSPRNG real se parecen a los pesos del doc', { skip: saltar }, async () => {
+  const { config } = await cargarConfig(db, SEASON);
+  const total = sumaPesos(config.rewards), N = 100000, cuenta = {};
+  for (let i = 0; i < N; i++) { const id = elegirPorPeso(config.rewards, azarSeguro(total)).id; cuenta[id] = (cuenta[id] || 0) + 1; }
+  for (const r of config.rewards.filter((x) => x.weight >= 250)) {
+    assert.ok(Math.abs(cuenta[r.id] / N - r.weight / total) < 0.01, `${r.id}: ${cuenta[r.id] / N} vs ${r.weight / total}`);
+  }
+});
+
+test('la primera tirada es gratis y no toca el saldo; la segunda cuesta 200', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  const r1 = await spin(u, siempre(ROLL.mystery));
+  assert.equal(r1.gratis, true); assert.equal(r1.costo, 0); assert.equal(r1.balance, 0);
+  await assert.rejects(spin(u, siempre(ROLL.mystery)), SaldoInsuficienteError);
+  assert.equal(await contar('season_spins', u), 1); // la rechazada no dejo rastro
+  await acreditarCoins({ userId: u, seasonId: SEASON, cantidad: 200, origin: 'test', idempotencyKey: clave() });
+  const r2 = await spin(u, siempre(ROLL.mystery));
+  assert.equal(r2.gratis, false); assert.equal(r2.balance, 0);
+});
+
+test('premio en coins: se descuenta el costo y se acredita el premio', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  await spin(u, siempre(ROLL.mystery)); // gasta la gratis
+  await acreditarCoins({ userId: u, seasonId: SEASON, cantidad: 200, origin: 'test', idempotencyKey: clave() });
+  const r = await spin(u, siempre(ROLL.coin_drop));
+  assert.deepEqual(r.premio, { id: 'coin_drop', amount: 50 });
+  assert.equal(r.balance, 50); // 200 - 200 + 50
+});
+
+test('misma idempotencyKey: mismo resultado, una sola tirada, un solo cobro', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(400);
+  await spin(u, siempre(ROLL.mystery)); // gratis
+  const key = clave();
+  const a = await spin(u, siempre(ROLL.mystery), key);
+  const b = await spin(u, siempre(ROLL.coin_drop), key); // el azar distinto no importa: es reintento
+  assert.equal(b.duplicado, true); assert.equal(b.spinId, a.spinId); assert.equal(b.premio.id, 'mystery_ball');
+  assert.equal(await consultarSaldo(u, SEASON), 200);
+  assert.equal(await contar('season_spins', u), 2);
+});
+
+test('20 tiradas en paralelo con claves distintas: saldo nunca negativo, ni una de mas', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(1000); // 1 gratis + 5 pagadas
+  const res = await Promise.allSettled(Array.from({ length: 20 }, () => spin(u, siempre(ROLL.mystery))));
+  assert.equal(res.filter((r) => r.status === 'fulfilled').length, 6);
+  assert.ok(res.filter((r) => r.status === 'rejected').every((r) => r.reason instanceof SaldoInsuficienteError));
+  assert.equal(await consultarSaldo(u, SEASON), 0);
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM season_spins WHERE user_id = $1 AND gratis`, [u])).rows[0].n, 1);
+});
+
+test('10 tiradas en paralelo con LA MISMA clave: una sola tirada', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  const key = clave();
+  const res = await Promise.all(Array.from({ length: 10 }, () => spin(u, siempre(ROLL.mystery), key)));
+  assert.equal(new Set(res.map((r) => r.spinId)).size, 1);
+  assert.equal(await contar('season_spins', u), 1);
+  assert.equal(await contar('season_mystery_balls', u), 1);
+});
+
+test('Pro mensual y anual dan plan pro y se acumulan', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  assert.equal((await estadoCuenta(u)).plan, 'free');
+  await spin(u, siempre(ROLL.pro_monthly));
+  assert.equal((await estadoCuenta(u)).plan, 'pro');
+  const antes = (await db.query(`SELECT max(hasta) AS h FROM season_entitlements WHERE user_id = $1`, [u])).rows[0].h;
+  await acreditarCoins({ userId: u, seasonId: SEASON, cantidad: 200, origin: 'test', idempotencyKey: clave() });
+  await spin(u, siempre(ROLL.pro_yearly));
+  const despues = (await db.query(`SELECT max(hasta) AS h FROM season_entitlements WHERE user_id = $1`, [u])).rows[0].h;
+  assert.ok(despues - antes > 360 * 24 * 3600 * 1000, 'el anual empieza donde termina el mensual');
+});
+
+async function bolaConContenido(userId, categoria, variante) {
+  const { rows } = await db.query(
+    `INSERT INTO season_mystery_balls (user_id, season_id, config_version, categoria, variante) VALUES ($1, $2, 1, $3, $4) RETURNING id`,
+    [userId, SEASON, categoria, variante]
+  );
+  return rows[0].id;
+}
+const abrir = (u, ballId) => abrirBola({ userId: u, seasonId: SEASON, ballId });
+
+test('abrir bola: wallpaper al inventario; repetido compensa 50 coins; reabrir no entrega dos veces', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  const b1 = await bolaConContenido(u, 'wallpaper', 2);
+  const r1 = await abrir(u, b1);
+  assert.deepEqual([r1.categoria, r1.itemId, r1.duplicado, r1.balance], ['wallpaper', 'wallpaper_2', false, 0]);
+  const reabierta = await abrir(u, b1);
+  assert.equal(reabierta.yaAbierta, true); assert.equal(reabierta.balance, 0);
+  const r2 = await abrir(u, await bolaConContenido(u, 'wallpaper', 2));
+  assert.deepEqual([r2.duplicado, r2.compensacion, r2.balance], [true, 50, 50]);
+  assert.equal((await db.query(`SELECT count(*)::int AS n FROM season_inventory WHERE user_id = $1`, [u])).rows[0].n, 1);
+});
+
+test('abrir en paralelo la misma bola entrega una sola vez', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  const b = await bolaConContenido(u, 'wallpaper', 1);
+  await Promise.all(Array.from({ length: 5 }, () => abrir(u, b)));
+  assert.equal(await consultarSaldo(u, SEASON), 0);
+});
+
+test('bola Sin Ads concede el entitlement sin-promos; bola ajena no se puede abrir', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0), otro = await nuevoUsuario(0);
+  const b = await bolaConContenido(u, 'no_ads', null);
+  await assert.rejects(abrir(otro, b), { code: 'bola_no_encontrada' });
+  const r = await abrir(u, b);
+  assert.equal(r.beneficio.tipo, 'sin_ads');
+  const estado = await estadoCuenta(u);
+  assert.equal(estado.plan, 'free'); assert.ok(estado.entitlements.includes('sin-promos'));
+});
+
+test('el contenido de la bola queda fijado al otorgarla (no cambia al abrir)', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  const r = await spin(u, (max) => (max === 10000 ? ROLL.mystery : 1)); // contenido: primer premio de la bola (meme) variante 1
+  const { rows } = await db.query(`SELECT categoria, variante FROM season_mystery_balls WHERE id = $1`, [r.bolaId]);
+  assert.deepEqual(rows[0], { categoria: 'meme', variante: 1 });
+  assert.equal((await abrir(u, r.bolaId)).itemId, 'meme_01');
+});
+
+test('tienda: compra descuenta el precio del servidor; sin saldo no pasa; no se compra dos veces', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(1100);
+  const compra = (productId, idempotencyKey = clave()) => comprarProducto({ userId: u, seasonId: SEASON, productId, idempotencyKey });
+  await assert.rejects(compra('winter_chat'), SaldoInsuficienteError); // 1800 > 1100
+  const r = await compra('winter_goals'); // 1000
+  assert.deepEqual([r.productId, r.precio, r.balance], ['winter_goals', 1000, 100]);
+  await assert.rejects(compra('winter_goals'), ProductoYaPoseidoError);
+  await assert.rejects(compra('no_existe'), { code: 'producto_no_encontrado' });
+  assert.equal(await consultarSaldo(u, SEASON), 100);
+});
+
+test('tienda: 5 compras en paralelo del mismo overlay cobran una sola vez', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(3000);
+  const res = await Promise.allSettled(Array.from({ length: 5 }, () => comprarProducto({ userId: u, seasonId: SEASON, productId: 'winter_music', idempotencyKey: clave() })));
+  assert.equal(res.filter((r) => r.status === 'fulfilled').length, 1);
+  assert.ok(res.filter((r) => r.status === 'rejected').every((r) => r.reason instanceof ProductoYaPoseidoError));
+  assert.equal(await consultarSaldo(u, SEASON), 1800);
+});
+
+test('tienda: reintento con la misma clave no cobra de nuevo', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(2000);
+  const key = clave();
+  const a = await comprarProducto({ userId: u, seasonId: SEASON, productId: 'winter_alerts', idempotencyKey: key });
+  const b = await comprarProducto({ userId: u, seasonId: SEASON, productId: 'winter_alerts', idempotencyKey: key });
+  assert.equal(b.duplicado, true); assert.equal(b.balance, a.balance); assert.equal(a.balance, 600);
+});
