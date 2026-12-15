@@ -16,3 +16,6 @@ Pendiente en sandbox: webhooks (firma/duplicados/fuera de orden), cambio de prod
 11 suscripciones leídas con ambas versiones y pasadas por `camposSuscripcion`: **11/11 idénticas**, todas resuelven a un plan (ninguna cae en "producto desconocido"). Los campos removidos en 2027-01 (`price`, `price_id`, `user`, `user_id`) no los usamos.
 No se hicieron cambios de producto, cancelaciones ni reembolsos: el sandbox tiene suscripciones de testers reales y el endpoint de webhook del sandbox (`d5495bf3…`, `api_version: 2026-04`) apunta a la URL de PRODUCCIÓN (`cuentas.tiklivetts.es/api/webhooks/polar`), así que cualquier mutación dispararía una entrega hacia producción.
 Pendiente: proration (`next_period`), refund y webhooks con `api_version=2027-01` — requieren un receptor de pruebas propio (o un deploy de staging) y suscripciones/órdenes creadas a propósito.
+
+## Producción, solo lectura (2026-12-15)
+23 suscripciones reales leídas con 2026-10 y 2027-01 y comparados los campos que usamos (`product_id`, `status`, `cancel_at_period_end`, `current_period_end`, `ends_at`, `recurring_interval`, `pending_update.product_id`, `customer.external_id`, `metadata.user_id`): **23/23 idénticas**, todas con usuario resoluble. La API de producción acepta ambas versiones. El webhook de producción (`b9efdf10…`) está explícitamente en `api_version: 2026-04`.
