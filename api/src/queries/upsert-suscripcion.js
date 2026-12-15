@@ -1,6 +1,7 @@
 'use strict';
 
 const { query } = require('../db');
+const { reacomodarPendientes } = require('../temporada/entitlements/reacomodar-pendientes');
 
 // Refleja el estado de una suscripción de Polar en nuestra tabla. Idempotente
 // por polar_subscription_id. Lo usa el handler de webhook (agente 03) y el job
@@ -31,6 +32,7 @@ async function upsertSuscripcion({
      RETURNING id, status`,
     [userId, planId, status, polarSubscriptionId, !!cancelAtPeriodEnd, currentPeriodEnd || null, intervalo, siguienteIntervalo]
   );
+  if (rows[0]) await reacomodarPendientes(userId); // premios de temporada que esperan a que acabe el plan de pago
   return rows[0];
 }
 

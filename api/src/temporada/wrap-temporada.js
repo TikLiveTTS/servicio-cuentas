@@ -9,6 +9,7 @@ const MAPA = {
   producto_no_encontrado: [404, 'errors.productNotFound'],
   producto_ya_poseido: [409, 'errors.alreadyOwned'],
   bola_no_encontrada: [404, 'errors.ballNotFound'],
+  paquete_invalido: [400, 'errors.invalidBody'],
 };
 
 /** wrap() de handlers async + traduccion de los errores de dominio de la temporada. */

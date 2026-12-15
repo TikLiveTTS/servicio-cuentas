@@ -39,6 +39,8 @@ const config = {
   // a Current el 2027-01-01). Subir a mano, tras probar en sandbox.
   polarApiVersion: opt('POLAR_API_VERSION', '2027-01'),
   // Sandbox: https://sandbox-api.polar.sh/v1
+  // Solo desarrollo: acredita los paquetes del Coin Bank sin cobrar. NUNCA en produccion (ver temporada/pagos/).
+  coinsSimulados: process.env.COINS_SIMULADOS === '1',
   polarBaseUrl: opt('POLAR_BASE_URL', 'https://api.polar.sh/v1'),
   polarProductIdProAnual: opt('POLAR_PRODUCT_ID_PRO_ANUAL', ''),
   polarProductIdSinPromos: opt('POLAR_PRODUCT_ID_SIN_PROMOS', ''),

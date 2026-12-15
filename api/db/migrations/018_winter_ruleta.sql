@@ -47,14 +47,14 @@ INSERT INTO season_config (season_id, version, activa, config) VALUES
     ],
     "mystery_ball": {
       "rewards": [
-        { "id": "meme",      "variants": 5,  "weight": 30 },
-        { "id": "wallpaper", "variants": 4,  "weight": 35 },
+        { "id": "meme",      "variants": 5,  "weight": 42 },
+        { "id": "wallpaper", "variants": 5,  "weight": 45 },
         { "id": "overlay",   "variants": 4,  "weight": 8 },
-        { "id": "no_ads",    "months": 1,    "weight": 27 }
+        { "id": "no_ads",    "months": 1,    "weight": 5 }
       ],
       "items": {
         "meme": ["meme_01","meme_02","meme_03","meme_04","meme_05"],
-        "wallpaper": ["wallpaper_1","wallpaper_2","wallpaper_3","wallpaper_4"],
+        "wallpaper": ["wallpaper_1","wallpaper_2","wallpaper_3","wallpaper_4","wallpaper_5"],
         "overlay": ["winter_chat","winter_music","winter_goals","winter_alerts"]
       }
     },

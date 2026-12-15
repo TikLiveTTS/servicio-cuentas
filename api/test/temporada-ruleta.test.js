@@ -258,3 +258,57 @@ test('un plan sin-promos pagado NO retrasa el premio Pro (es una mejora)', { ski
   const { rows } = await db.query(`SELECT desde FROM season_entitlements WHERE user_id = $1`, [u]);
   assert.ok(Math.abs(rows[0].desde - Date.now()) < 60000);
 });
+
+test('los memes no se repiten hasta haber salido los 5; luego empieza otra vuelta', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(3000);
+  const variantes = [];
+  for (let i = 0; i < 11; i++) {
+    const r = await spin(u, siempre(ROLL.mystery)); // con azar fijo: siempre bola de meme, primera candidata
+    variantes.push((await db.query(`SELECT variante FROM season_mystery_balls WHERE id = $1`, [r.bolaId])).rows[0].variante);
+  }
+  assert.deepEqual([...variantes.slice(0, 5)].sort(), [1, 2, 3, 4, 5], 'los 5 primeros son los 5 memes');
+  assert.deepEqual([...variantes.slice(5, 10)].sort(), [1, 2, 3, 4, 5], 'la segunda vuelta tambien');
+});
+
+test('la bola con el azar real: nunca repite meme antes de agotarlos', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  const { config } = await cargarConfig(db, SEASON);
+  const { elegirMeme } = require('../src/temporada/mystery/elegir-meme');
+  const vistos = new Set();
+  for (let i = 0; i < 5; i++) {
+    const v = await db.transaction(async (client) => {
+      const elegido = await elegirMeme(client, { userId: u, seasonId: SEASON, variantes: 5, azar: azarSeguro });
+      await client.query(`INSERT INTO season_mystery_balls (user_id, season_id, config_version, categoria, variante) VALUES ($1, $2, 1, 'meme', $3)`, [u, SEASON, elegido]);
+      return elegido;
+    });
+    assert.ok(!vistos.has(v), `meme ${v} repetido`);
+    vistos.add(v);
+  }
+  assert.equal(config.mystery_ball.rewards.find((r) => r.id === 'no_ads').weight, 5);
+});
+
+test('compra simulada de coins: acredita el paquete, es idempotente y rechaza paquetes inventados', { skip: saltar }, async () => {
+  const { comprarCoinsSimulado } = require('../src/temporada/pagos/comprar-coins-simulado');
+  const u = await nuevoUsuario(0);
+  const key = clave();
+  const a = await comprarCoinsSimulado({ userId: u, seasonId: SEASON, monedas: 850, idempotencyKey: key });
+  const b = await comprarCoinsSimulado({ userId: u, seasonId: SEASON, monedas: 850, idempotencyKey: key });
+  assert.deepEqual([a.balance, b.balance, await consultarSaldo(u, SEASON)], [850, 850, 850]);
+  await assert.rejects(comprarCoinsSimulado({ userId: u, seasonId: SEASON, monedas: 999999, idempotencyKey: clave() }), { code: 'paquete_invalido' });
+});
+
+test('si la suscripcion pagada se renueva, el premio Pro que esperaba se corre con ella', { skip: saltar }, async () => {
+  const { upsertSuscripcion } = require('../src/queries/upsert-suscripcion');
+  const u = await nuevoUsuario(0);
+  const polarId = `sub_${clave()}`;
+  const fin = (dias) => new Date(Date.now() + dias * 86400000);
+  const sub = (dias) => upsertSuscripcion({ userId: u, polarSubscriptionId: polarId, status: 'active', currentPeriodEnd: fin(dias), planId: 'pro' });
+  await sub(10);
+  await spin(u, siempre(ROLL.pro_monthly));
+  const leer = async () => (await db.query(`SELECT desde, hasta FROM season_entitlements WHERE user_id = $1`, [u])).rows[0];
+  const antes = await leer();
+  await sub(40); // renovacion: el periodo pagado ahora acaba en 40 dias
+  const despues = await leer();
+  assert.ok(Math.abs((despues.desde - Date.now()) / 86400000 - 40) < 0.1, 'empieza al terminar el nuevo periodo');
+  assert.equal(despues.hasta - despues.desde, antes.hasta - antes.desde, 'conserva su duracion');
+});

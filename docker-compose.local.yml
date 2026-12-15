@@ -29,6 +29,7 @@ services:
       DB_SCHEMA: cuentas
       SESSION_SECRET: local-dev-only-session-secret-0123456789
       TRUST_PROXY: "0"
+      COINS_SIMULADOS: "1"
       PUBLIC_URL: http://localhost:4000
       # Sin Polar real: para pagos usar sandbox con tus propias credenciales.
       POLAR_API_KEY: ${POLAR_API_KEY:-}
