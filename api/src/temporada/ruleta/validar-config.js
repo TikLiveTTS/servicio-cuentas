@@ -18,6 +18,8 @@ function validarConfig(config) {
   if (!esEnteroPositivo(config.spin_cost)) throw new ConfigInvalidaError('spin_cost debe ser entero positivo');
   if (!Number.isInteger(config.free_spins_per_user) || config.free_spins_per_user < 0) throw new ConfigInvalidaError('free_spins_per_user invalido');
 
+  if (config.welcome_coins !== undefined && (!Number.isInteger(config.welcome_coins) || config.welcome_coins < 0)) throw new ConfigInvalidaError('welcome_coins invalido');
+
   validarPesos('rewards', config.rewards, SUMA_RULETA);
   for (const r of config.rewards) {
     const esCoins = esEnteroPositivo(r.amount);

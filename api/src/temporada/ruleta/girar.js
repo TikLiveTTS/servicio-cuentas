@@ -5,6 +5,7 @@ const { bloquearWallet } = require('../wallet/bloquear-wallet');
 const { descontarCoinsTx } = require('../wallet/descontar-coins-tx');
 const { acreditarCoinsTx } = require('../wallet/acreditar-coins-tx');
 const { saldoTx } = require('../wallet/saldo-tx');
+const { darBienvenida } = require('../wallet/dar-bienvenida');
 const { otorgarBeneficio } = require('../entitlements/otorgar-beneficio');
 const { otorgarBola } = require('../mystery/otorgar-bola');
 const { cargarConfig } = require('./cargar-config');
@@ -37,6 +38,7 @@ async function girar({ userId, seasonId, idempotencyKey, azar = azarSeguro }) {
       return { spinId: previo.rows[0].id, ...previo.rows[0].resultado, balance: await saldoTx(client, userId, seasonId), repetida: true };
     }
 
+    await darBienvenida(client, { userId, seasonId }); // quien llega directo a girar tambien parte de sus 200
     const { version, config } = await cargarConfig(client, seasonId);
     const { rows: usadas } = await client.query(
       `SELECT count(*)::int AS n FROM season_spins WHERE user_id = $1 AND season_id = $2 AND gratis`,

@@ -35,6 +35,12 @@ const siempre = (roll) => (max) => (max === 10000 ? roll : 1);
 // Rolls de la config v1: coin_drop 1-1931, coin_boost -3476, jackpot -4249, mystery -9749, pro_monthly -9999, pro_yearly 10000.
 const ROLL = { coin_drop: 1, mystery: 5000, pro_monthly: 9800, pro_yearly: 10000 };
 
+// Lo mismo que hace GET /wallet: darBienvenida y leer el saldo.
+const saldoWallet = async (userId) => {
+  const { darBienvenida } = require('../src/temporada/wallet/dar-bienvenida');
+  await db.transaction((c) => darBienvenida(c, { userId, seasonId: SEASON }));
+  return consultarSaldo(userId, SEASON);
+};
 async function nuevoUsuario(coins = 0) {
   const s = crypto.randomUUID();
   const { rows } = await db.query(
@@ -52,7 +58,7 @@ test('setup', { skip: saltar }, async () => { await migrate(); });
 
 test('la config sembrada es valida y los pesos suman 10000', { skip: saltar }, async () => {
   const { version, config } = await cargarConfig(db, SEASON);
-  assert.equal(version, 1);
+  assert.equal(version, 2);
   assert.equal(sumaPesos(config.rewards), 10000);
 });
 
@@ -82,15 +88,24 @@ test('100k tiradas con el CSPRNG real se parecen a los pesos del doc', { skip: s
   }
 });
 
-test('la primera tirada es gratis y no toca el saldo; la segunda cuesta 200', { skip: saltar }, async () => {
+test('el usuario nuevo recibe 200 Coins de bienvenida al leer su wallet y su primera tirada las gasta como cualquier otra', { skip: saltar }, async () => {
   const u = await nuevoUsuario(0);
+  assert.equal(await saldoWallet(u), 200, 'las ve en la wallet desde el primer momento');
+  assert.equal(await saldoWallet(u), 200, 'leer otra vez no las duplica');
   const r1 = await spin(u, siempre(ROLL.mystery));
-  assert.equal(r1.gratis, true); assert.equal(r1.costo, 0); assert.equal(r1.balance, 0);
+  assert.deepEqual([r1.gratis, r1.costo, r1.balance], [false, 200, 0]);
   await assert.rejects(spin(u, siempre(ROLL.mystery)), SaldoInsuficienteError);
   assert.equal(await contar('season_spins', u), 1); // la rechazada no dejo rastro
-  await acreditarCoins({ userId: u, seasonId: SEASON, cantidad: 200, origin: 'test', idempotencyKey: clave() });
-  const r2 = await spin(u, siempre(ROLL.mystery));
-  assert.equal(r2.gratis, false); assert.equal(r2.balance, 0);
+  assert.equal(await saldoWallet(u), 0, 'tras girar no se vuelven a dar');
+});
+
+test('quien llega directo a girar tambien parte de sus 200; quien ya jugo antes no recibe la bienvenida', { skip: saltar }, async () => {
+  const nuevo = await nuevoUsuario(0);
+  assert.equal((await spin(nuevo, siempre(ROLL.mystery))).balance, 0);
+  const { darBienvenida } = require('../src/temporada/wallet/dar-bienvenida');
+  const veterano = await nuevoUsuario(0);
+  await db.query(`INSERT INTO season_spins (user_id, season_id, config_version, costo, gratis, roll, premio_id, resultado, idempotency_key) VALUES ($1, $2, 1, 0, true, 1, 'coin_drop', '{}', $3)`, [veterano, SEASON, `v-${clave()}`]);
+  assert.equal(await db.transaction((c) => darBienvenida(c, { userId: veterano, seasonId: SEASON })), false);
 });
 
 test('premio en coins: se descuenta el costo y se acredita el premio', { skip: saltar }, async () => {
@@ -114,12 +129,12 @@ test('misma idempotencyKey: mismo resultado, una sola tirada, un solo cobro', { 
 });
 
 test('20 tiradas en paralelo con claves distintas: saldo nunca negativo, ni una de mas', { skip: saltar }, async () => {
-  const u = await nuevoUsuario(1000); // 1 gratis + 5 pagadas
+  const u = await nuevoUsuario(1000); // 1000 + 200 de bienvenida = 6 tiradas de 200
   const res = await Promise.allSettled(Array.from({ length: 20 }, () => spin(u, siempre(ROLL.mystery))));
   assert.equal(res.filter((r) => r.status === 'fulfilled').length, 6);
   assert.ok(res.filter((r) => r.status === 'rejected').every((r) => r.reason instanceof SaldoInsuficienteError));
   assert.equal(await consultarSaldo(u, SEASON), 0);
-  assert.equal((await db.query(`SELECT count(*)::int AS n FROM season_spins WHERE user_id = $1 AND gratis`, [u])).rows[0].n, 1);
+  assert.equal(await contar('season_spins', u), 6);
 });
 
 test('10 tiradas en paralelo con LA MISMA clave: una sola tirada', { skip: saltar }, async () => {
@@ -332,7 +347,7 @@ test('order.paid acredita el paquete una sola vez; order.refunded lo revoca una 
   assert.equal((await procesarOrdenPagada(o)).estado, 'duplicada');
   assert.equal(await consultarSaldo(u, SEASON), 850);
 
-  await spin(u, siempre(ROLL.coin_drop)); // gasta 200 (la primera es gratis) -> 850 + 50 de premio
+  await spin(u, siempre(ROLL.coin_drop)); // 850 + 200 de bienvenida - 200 + 50 de premio
   assert.deepEqual([(await procesarOrdenReembolsada(o)).estado, (await procesarOrdenReembolsada(o)).estado], ['revocada', 'duplicada']);
   assert.equal(await consultarSaldo(u, SEASON), 50, 'quito las 850; queda el premio de la tirada');
 });
