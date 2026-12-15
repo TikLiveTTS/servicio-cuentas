@@ -53,7 +53,7 @@ test('listarMisiones: las 9 aparecen con progreso 0 para un usuario nuevo', { sk
 });
 
 test('M04/M05 comparten el contador stream_seconds: +14400s completa M04 pero no M05', { skip: saltar }, async () => {
-  const r = await registrarProgreso({ userId, seasonId: SEASON, objetivoTipo: 'stream_seconds', delta: 14400 });
+  const r = await registrarProgreso({ userId, seasonId: SEASON, objetivoTipo: 'stream_seconds', delta: 14400, sinTopes: true });
   const m04 = r.find((x) => x.missionId === 'M04');
   const m05 = r.find((x) => x.missionId === 'M05');
   assert.equal(m04.completadaAhora, true);
@@ -63,7 +63,7 @@ test('M04/M05 comparten el contador stream_seconds: +14400s completa M04 pero no
 });
 
 test('seguir sumando stream_seconds completa tambien M05, sin re-completar M04', { skip: saltar }, async () => {
-  const r = await registrarProgreso({ userId, seasonId: SEASON, objetivoTipo: 'stream_seconds', delta: 14400 });
+  const r = await registrarProgreso({ userId, seasonId: SEASON, objetivoTipo: 'stream_seconds', delta: 14400, sinTopes: true });
   const m04 = r.find((x) => x.missionId === 'M04');
   const m05 = r.find((x) => x.missionId === 'M05');
   assert.equal(m04.completadaAhora, false); // ya estaba completada, no se "re-completa"
@@ -73,7 +73,7 @@ test('seguir sumando stream_seconds completa tambien M05, sin re-completar M04',
 });
 
 test('progreso nunca pasa el objetivo aunque el delta sea enorme', { skip: saltar }, async () => {
-  const r = await registrarProgreso({ userId, seasonId: SEASON, objetivoTipo: 'canciones_chat', delta: 999 });
+  const r = await registrarProgreso({ userId, seasonId: SEASON, objetivoTipo: 'canciones_chat', delta: 999, sinTopes: true });
   assert.equal(r[0].progreso, 15); // objetivo_valor de M09
 });
 

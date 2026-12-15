@@ -1,6 +1,7 @@
 'use strict';
 
 const { transaction } = require('../../db');
+const { validarProgreso } = require('./topes-progreso');
 
 /**
  * Suma `delta` al progreso de TODAS las misiones de `seasonId` cuyo
@@ -15,12 +16,14 @@ const { transaction } = require('../../db');
  *
  * @returns {Promise<Array<{missionId: string, progreso: number, completadaAhora: boolean}>>}
  */
-async function registrarProgreso({ userId, seasonId, objetivoTipo, delta }) {
+// `sinTopes` es solo para llamadas internas/tests; la ruta HTTP nunca lo pasa.
+async function registrarProgreso({ userId, seasonId, objetivoTipo, delta, sinTopes = false }) {
   if (!(Number.isInteger(delta) && delta > 0)) {
     throw new Error('registrarProgreso: delta debe ser un entero positivo');
   }
 
   return transaction(async (client) => {
+    if (!sinTopes) await validarProgreso(client, { userId, seasonId, objetivoTipo, delta });
     const { rows: misiones } = await client.query(
       `SELECT id, objetivo_valor FROM missions WHERE season_id = $1 AND objetivo_tipo = $2`,
       [seasonId, objetivoTipo]
