@@ -17,7 +17,7 @@
 
 const BASE = process.env.POLAR_BASE_URL || 'https://api.polar.sh/v1';
 // Misma version fijada que api/src/config.js (sin header Polar sirve "Current").
-const VERSION = process.env.POLAR_API_VERSION || '2026-10';
+const VERSION = process.env.POLAR_API_VERSION || '2027-01';
 const KEY = process.env.POLAR_API_KEY;
 
 // centavos USD. Anuales: migraciones 003/005; mensuales: contrato planes mensuales.

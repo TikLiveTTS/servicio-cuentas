@@ -37,7 +37,7 @@ const config = {
   // Version de la API de Polar fijada en cada request (header Polar-Version).
   // Sin fijarla, Polar sirve "Current" y el contrato cambia solo (2027-01 pasa
   // a Current el 2027-01-01). Subir a mano, tras probar en sandbox.
-  polarApiVersion: opt('POLAR_API_VERSION', '2026-10'),
+  polarApiVersion: opt('POLAR_API_VERSION', '2027-01'),
   // Sandbox: https://sandbox-api.polar.sh/v1
   polarBaseUrl: opt('POLAR_BASE_URL', 'https://api.polar.sh/v1'),
   polarProductIdProAnual: opt('POLAR_PRODUCT_ID_PRO_ANUAL', ''),
