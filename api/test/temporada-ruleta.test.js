@@ -108,7 +108,7 @@ test('misma idempotencyKey: mismo resultado, una sola tirada, un solo cobro', { 
   const key = clave();
   const a = await spin(u, siempre(ROLL.mystery), key);
   const b = await spin(u, siempre(ROLL.coin_drop), key); // el azar distinto no importa: es reintento
-  assert.equal(b.duplicado, true); assert.equal(b.spinId, a.spinId); assert.equal(b.premio.id, 'mystery_ball');
+  assert.equal(b.repetida, true); assert.equal(b.spinId, a.spinId); assert.equal(b.premio.id, 'mystery_ball');
   assert.equal(await consultarSaldo(u, SEASON), 200);
   assert.equal(await contar('season_spins', u), 2);
 });
@@ -214,4 +214,47 @@ test('tienda: reintento con la misma clave no cobra de nuevo', { skip: saltar },
   const a = await comprarProducto({ userId: u, seasonId: SEASON, productId: 'winter_alerts', idempotencyKey: key });
   const b = await comprarProducto({ userId: u, seasonId: SEASON, productId: 'winter_alerts', idempotencyKey: key });
   assert.equal(b.duplicado, true); assert.equal(b.balance, a.balance); assert.equal(a.balance, 600);
+});
+
+const entitlements = async (u) => (await db.query(`SELECT premio_id FROM season_entitlements WHERE user_id = $1`, [u])).rows.map((r) => r.premio_id);
+
+test('Pro mensual repetido: no se suma, se compensa con 200 coins; el anual es otro premio', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(400);
+  const r1 = await spin(u, siempre(ROLL.pro_monthly)); // gratis
+  assert.equal(r1.beneficio.tipo, 'pro'); assert.equal(r1.balance, 400);
+  const r2 = await spin(u, siempre(ROLL.pro_monthly)); // cuesta 200, premio repetido paga 200
+  assert.deepEqual([r2.duplicado, r2.compensacion, r2.balance], [true, 200, 400]);
+  assert.deepEqual(await entitlements(u), ['pro_monthly']);
+  await spin(u, siempre(ROLL.pro_yearly));
+  assert.deepEqual((await entitlements(u)).sort(), ['pro_monthly', 'pro_yearly']);
+  const r4 = await spin(u, siempre(ROLL.pro_yearly));
+  assert.equal(r4.duplicado, true);
+  assert.equal((await entitlements(u)).length, 2);
+});
+
+test('Sin Ads repetido: la segunda bola paga 200 coins y no extiende nada', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  const r1 = await abrir(u, await bolaConContenido(u, 'no_ads', null));
+  const r2 = await abrir(u, await bolaConContenido(u, 'no_ads', null));
+  assert.equal(r1.duplicado, false);
+  assert.deepEqual([r2.duplicado, r2.compensacion, r2.balance], [true, 200, 200]);
+  assert.deepEqual(await entitlements(u), ['no_ads']);
+});
+
+test('con suscripcion pagada activa, el premio Pro empieza cuando termina el periodo pagado', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  await db.query(`INSERT INTO subscriptions (user_id, plan_id, status, current_period_end) VALUES ($1, 'pro', 'active', now() + interval '10 days')`, [u]);
+  await spin(u, siempre(ROLL.pro_monthly));
+  const { rows } = await db.query(`SELECT desde, hasta FROM season_entitlements WHERE user_id = $1`, [u]);
+  const dias = (rows[0].desde - Date.now()) / 86400000;
+  assert.ok(dias > 9.9 && dias < 10.1, `desde en ${dias} dias`);
+  assert.ok((rows[0].hasta - rows[0].desde) / 86400000 >= 28);
+});
+
+test('un plan sin-promos pagado NO retrasa el premio Pro (es una mejora)', { skip: saltar }, async () => {
+  const u = await nuevoUsuario(0);
+  await db.query(`INSERT INTO subscriptions (user_id, plan_id, status, current_period_end) VALUES ($1, 'sin-promos', 'active', now() + interval '10 days')`, [u]);
+  await spin(u, siempre(ROLL.pro_monthly));
+  const { rows } = await db.query(`SELECT desde FROM season_entitlements WHERE user_id = $1`, [u]);
+  assert.ok(Math.abs(rows[0].desde - Date.now()) < 60000);
 });

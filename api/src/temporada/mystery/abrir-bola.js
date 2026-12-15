@@ -33,8 +33,11 @@ async function abrirBola({ userId, seasonId, ballId }) {
 
     if (bola.categoria === 'no_ads') {
       const meses = config.mystery_ball.rewards.find((r) => r.id === 'no_ads').months;
-      const b = await otorgarBeneficio(client, { userId, seasonId, tipo: 'sin_ads', meses, origen: 'mystery_ball', origenRef: ballId });
-      resultado.beneficio = { tipo: b.tipo, hasta: b.hasta };
+      const b = await otorgarBeneficio(client, {
+        userId, seasonId, tipo: 'sin_ads', premioId: 'no_ads', meses, origen: 'mystery_ball', origenRef: ballId,
+        coinsDuplicado: config.duplicate_coins.no_ads, refCompensacion: ballId,
+      });
+      Object.assign(resultado, b.otorgado ? { beneficio: { tipo: b.tipo, hasta: b.hasta } } : { duplicado: true, compensacion: b.compensacion });
     } else {
       const itemId = config.mystery_ball.items[bola.categoria][bola.variante - 1];
       Object.assign(resultado, await otorgarItem(client, {

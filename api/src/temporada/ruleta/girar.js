@@ -21,7 +21,9 @@ const detallePremio = ({ id, amount, months }) => ({ id, ...(amount && { amount 
  *
  * `azar(max)` devuelve un entero en [1, max]: solo se inyecta en tests.
  *
- * @returns {Promise<{spinId, premio, gratis, costo, balance, bolaId?, duplicado}>}
+ * `repetida` = la peticion ya se habia procesado (reintento); `duplicado`/`compensacion`
+ * = el premio de beneficio ya lo tenia y se pago en Coins.
+ * @returns {Promise<{spinId, premio, gratis, costo, balance, bolaId?, beneficio?, repetida}>}
  * @throws {SaldoInsuficienteError}
  */
 async function girar({ userId, seasonId, idempotencyKey, azar = azarSeguro }) {
@@ -32,7 +34,7 @@ async function girar({ userId, seasonId, idempotencyKey, azar = azarSeguro }) {
 
     const previo = await client.query(`SELECT id, resultado FROM season_spins WHERE idempotency_key = $1`, [clave]);
     if (previo.rows[0]) {
-      return { spinId: previo.rows[0].id, ...previo.rows[0].resultado, balance: await saldoTx(client, userId, seasonId), duplicado: true };
+      return { spinId: previo.rows[0].id, ...previo.rows[0].resultado, balance: await saldoTx(client, userId, seasonId), repetida: true };
     }
 
     const { version, config } = await cargarConfig(client, seasonId);
@@ -59,13 +61,17 @@ async function girar({ userId, seasonId, idempotencyKey, azar = azarSeguro }) {
     if (premio.amount) {
       await acreditarCoinsTx(client, { userId, seasonId, cantidad: premio.amount, origin: 'spin_prize', originRef: spinId, idempotencyKey: `spin_prize:${clave}` });
     } else if (premio.months) {
-      await otorgarBeneficio(client, { userId, seasonId, tipo: 'pro', meses: premio.months, origen: 'spin', origenRef: spinId });
+      const b = await otorgarBeneficio(client, {
+        userId, seasonId, tipo: 'pro', premioId: premio.id, meses: premio.months, origen: 'spin', origenRef: spinId,
+        coinsDuplicado: config.duplicate_coins[premio.id], refCompensacion: spinId,
+      });
+      Object.assign(resultado, b.otorgado ? { beneficio: { tipo: b.tipo, hasta: b.hasta } } : { duplicado: true, compensacion: b.compensacion });
     } else {
       resultado.bolaId = await otorgarBola(client, { userId, seasonId, spinId, configVersion: version, mystery: config.mystery_ball, azar });
-      await client.query(`UPDATE season_spins SET resultado = $2 WHERE id = $1`, [spinId, resultado]);
     }
+    await client.query(`UPDATE season_spins SET resultado = $2 WHERE id = $1`, [spinId, resultado]);
 
-    return { spinId, ...resultado, balance: await saldoTx(client, userId, seasonId), duplicado: false };
+    return { spinId, ...resultado, balance: await saldoTx(client, userId, seasonId), repetida: false };
   });
 }
 

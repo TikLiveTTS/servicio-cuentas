@@ -3,7 +3,7 @@
 const { ConfigInvalidaError } = require('./errores');
 
 const SUMA_RULETA = 10000;
-const CATEGORIAS_DUPLICADO = ['meme', 'wallpaper', 'overlay'];
+const CATEGORIAS_DUPLICADO = ['meme', 'wallpaper', 'overlay', 'no_ads'];
 const esEnteroPositivo = (n) => Number.isInteger(n) && n > 0;
 
 function validarPesos(nombre, lista, sumaEsperada) {
@@ -38,7 +38,8 @@ function validarConfig(config) {
     }
   }
 
-  for (const cat of CATEGORIAS_DUPLICADO) {
+  const conDuplicado = [...CATEGORIAS_DUPLICADO, ...config.rewards.filter((r) => r.months).map((r) => r.id)];
+  for (const cat of conDuplicado) {
     if (!Number.isInteger(config.duplicate_coins?.[cat]) || config.duplicate_coins[cat] < 0) {
       throw new ConfigInvalidaError(`duplicate_coins.${cat} debe ser entero >= 0`);
     }

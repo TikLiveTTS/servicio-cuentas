@@ -47,16 +47,16 @@ INSERT INTO season_config (season_id, version, activa, config) VALUES
     ],
     "mystery_ball": {
       "rewards": [
-        { "id": "meme",      "variants": 10, "weight": 30 },
+        { "id": "meme",      "variants": 5,  "weight": 30 },
         { "id": "wallpaper", "variants": 4,  "weight": 35 },
         { "id": "overlay",   "variants": 4,  "weight": 8 },
         { "id": "no_ads",    "months": 1,    "weight": 27 }
       ],
       "items": {
-        "meme": ["meme_01","meme_02","meme_03","meme_04","meme_05","meme_06","meme_07","meme_08","meme_09","meme_10"],
+        "meme": ["meme_01","meme_02","meme_03","meme_04","meme_05"],
         "wallpaper": ["wallpaper_1","wallpaper_2","wallpaper_3","wallpaper_4"],
         "overlay": ["winter_chat","winter_music","winter_goals","winter_alerts"]
       }
     },
-    "duplicate_coins": { "meme": 0, "wallpaper": 50, "overlay": 200 }
+    "duplicate_coins": { "meme": 0, "wallpaper": 50, "overlay": 200, "pro_monthly": 200, "pro_yearly": 200, "no_ads": 200 }
   }'::jsonb);
