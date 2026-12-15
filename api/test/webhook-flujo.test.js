@@ -59,10 +59,10 @@ test('webhook firmado: upsert con plan por product_id y dedup por webhook-id', a
       current_period_end: '2027-01-01T00:00:00Z', customer: { external_id: 'user-1' } },
   });
   assert.deepEqual(await enviar('m1', sub('prod-sin-promos')), { received: true });
-  assert.deepEqual(await enviar('m2', sub('otro-prod')), { received: true });
+  // Producto fuera del catalogo: se ignora, nunca escala a 'pro'.
+  assert.deepEqual(await enviar('m2', sub('otro-prod')), { received: true, ignored: 'unknown_product' });
   assert.deepEqual(await enviar('m2', sub('otro-prod')), { received: true, duplicate: true });
-  assert.equal(upserts.length, 2);
+  assert.equal(upserts.length, 1);
   assert.equal(upserts[0].userId, 'user-1');
   assert.equal(upserts[0].planId, 'sin-promos');
-  assert.equal(upserts[1].planId, 'pro');
 });

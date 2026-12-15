@@ -1,0 +1,40 @@
+# Entorno LOCAL de desarrollo/pruebas (NO usar en Coolify; ese es docker-compose.yml).
+#   docker compose -f docker-compose.local.yml up --build -d
+#   POSTGRES_URL=postgresql://postgres:local-dev-only@127.0.0.1:55432/postgres DB_SCHEMA=cuentas npm test --prefix api
+# postgres:15 = misma mayor que Supabase self-hosted. Credenciales solo para local.
+services:
+  db:
+    image: postgres:15
+    environment:
+      POSTGRES_PASSWORD: local-dev-only
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pgdata-local:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_URL: postgresql://postgres:local-dev-only@db:5432/postgres
+      DB_SCHEMA: cuentas
+      SESSION_SECRET: local-dev-only-session-secret-0123456789
+      TRUST_PROXY: "0"
+      PUBLIC_URL: http://localhost:4000
+      # Sin Polar real: para pagos usar sandbox con tus propias credenciales.
+      POLAR_API_KEY: ${POLAR_API_KEY:-}
+      POLAR_WEBHOOK_SECRET: ${POLAR_WEBHOOK_SECRET:-}
+    ports:
+      - "127.0.0.1:4000:4000"
+
+volumes:
+  pgdata-local:

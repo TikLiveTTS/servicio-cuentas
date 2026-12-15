@@ -61,10 +61,13 @@ router.post('/webhooks/polar', express.raw({ type: '*/*' }), async (req, res) =>
       if (!userId) {
         console.error(`[webhook-polar] ${evento.type}: sin userId resoluble (sub ${sub.id})`);
       } else {
-        await upsertSuscripcion({
-          userId,
-          ...camposSuscripcion(sub),
-        });
+        const campos = camposSuscripcion(sub);
+        if (!campos.planId) {
+          // Producto fuera del catalogo: no se concede nada (ver resolver-plan-id.js).
+          console.error(`[webhook-polar] ALERTA ${evento.type}: product_id desconocido (${sub.product_id}) sub=${sub.id}, sin cambios`);
+          return res.json({ received: true, ignored: 'unknown_product' });
+        }
+        await upsertSuscripcion({ userId, ...campos });
         console.log(`[webhook-polar] ${evento.type} user=${userId} status=${sub.status}`);
 
         // Email de agradecimiento, solo en la creacion real de la

@@ -38,6 +38,10 @@ async function reconciliarPolar() {
       String(local.current_period_end && new Date(local.current_period_end).toISOString()) ===
       String(remoto.current_period_end && new Date(remoto.current_period_end).toISOString());
     const campos = camposSuscripcion(remoto);
+    if (!campos.planId) {
+      console.error(`[reconciliar] ALERTA sub=${local.polar_subscription_id}: product_id desconocido (${remoto.product_id}), sin cambios`);
+      continue;
+    }
     const mismoIntervalo =
       campos.intervalo === local.intervalo && campos.siguienteIntervalo === local.siguiente_intervalo;
     if (remoto.status !== local.status || !mismaFecha || !mismoIntervalo) {

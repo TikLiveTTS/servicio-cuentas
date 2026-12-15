@@ -65,9 +65,9 @@ test('los 4 product_id resuelven a su plan; Sin Promos mensual NO escala a pro',
   assert.equal(resolverPlanId('sin-promos-mensual'), 'sin-promos');
 });
 
-test('product_id desconocido o ausente resuelve a pro, sin intervalo', () => {
-  assert.equal(resolverPlanId('otro'), 'pro');
-  assert.equal(resolverPlanId(undefined), 'pro');
+test('product_id desconocido o ausente NO concede plan (null), sin intervalo', () => {
+  assert.equal(resolverPlanId('otro'), null);
+  assert.equal(resolverPlanId(undefined), null);
   assert.equal(resolverIntervalo('otro'), null);
   assert.equal(resolverIntervalo(undefined), null);
 });
