@@ -21,15 +21,16 @@ const PLATAFORMAS_VALIDAS = ['twitch', 'kick'];
 
 // Comun a Twitch y Kick una vez que ya se obtuvo el perfil verificado: no
 // vincula si el usuario ya tiene OTRA cuenta de esa plataforma (sin
-// desvincular antes), y es no-op si ya es exactamente esa misma cuenta.
+// desvincular antes). Volver a vincular la misma renueva tokens y
+// suscripciones: es la forma de recuperar una suscripcion revocada o un scope
+// nuevo.
 // Que el canal ya este vinculado a OTRO usuario nuestro NO bloquea: varias
 // cuentas pueden compartir el mismo canal (migracion 014).
 // `suscribirEventos` corre DESPUES de responder, mejor esfuerzo -- si falla
 // no afecta el vinculo (que ya quedo guardado).
 async function vincular(req, res, plataforma, perfil, suscribirEventos) {
   const propia = await buscarPlataformaUsuario(req.userId, plataforma);
-  if (propia) {
-    if (propia.plataforma_user_id === perfil.userId) return res.json({ ok: true });
+  if (propia && propia.plataforma_user_id !== perfil.userId) {
     return fail(
       res,
       409,
@@ -79,6 +80,7 @@ router.post(
     } catch (err) {
       if (err.code === 'twitch_no_configurado') return fail(res, 501, 'errors.notImplemented', 'Vincular Twitch no configurado');
       if (err.code === 'twitch_token_invalido') {
+        console.error(`[twitch] fallo vincular (user ${req.userId}): ${err.message}`);
         return fail(res, 400, 'errors.invalidPlatformToken', 'No se pudo validar el login de Twitch');
       }
       throw err;
@@ -103,6 +105,7 @@ router.post(
     } catch (err) {
       if (err.code === 'kick_no_configurado') return fail(res, 501, 'errors.notImplemented', 'Vincular Kick no configurado');
       if (err.code === 'kick_token_invalido') {
+        console.error(`[kick] fallo vincular (user ${req.userId}): ${err.message}`);
         return fail(res, 400, 'errors.invalidPlatformToken', 'No se pudo validar el login de Kick');
       }
       throw err;
