@@ -108,11 +108,11 @@ test('link/twitch: vincula una cuenta nueva', async () => {
   assert.deepStrictEqual(llamadas, ['guardar:twitch:user-1:tw-1']);
 });
 
-test('link/twitch: ya vinculada a la misma cuenta -> no-op', async () => {
+test('link/twitch: misma cuenta -> renueva tokens y suscripciones', async () => {
   plataformaPropia = { plataforma_user_id: 'tw-1', plataforma_username: 'frantwitch' };
   const res = await linkTwitch(TWITCH_BODY);
   assert.deepStrictEqual(res.json, { ok: true });
-  assert.deepStrictEqual(llamadas, []);
+  assert.deepStrictEqual(llamadas, ['guardar:twitch:user-1:tw-1']);
 });
 
 test('link/twitch: el usuario ya tiene OTRA cuenta de Twitch vinculada -> 409', async () => {

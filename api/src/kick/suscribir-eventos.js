@@ -31,7 +31,12 @@ async function suscribirEventosKick(accessToken, broadcasterId) {
     console.error(`[kick] no se pudo suscribir a eventos (broadcaster ${broadcasterId}): ${res.status} ${await res.text()}`);
     return [];
   }
-  return EVENTOS.map((e) => e.name);
+  // Kick responde 200 aunque un evento concreto falle: el error viene por evento.
+  const { data = [] } = await res.json().catch(() => ({}));
+  for (const s of data) {
+    if (s.error) console.error(`[kick] no se pudo suscribir a ${s.name} (broadcaster ${broadcasterId}): ${s.error}`);
+  }
+  return data.filter((s) => !s.error).map((s) => s.name);
 }
 
 module.exports = { suscribirEventosKick };
